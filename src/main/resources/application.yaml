@@ -1,3 +1,16 @@
 spring:
   application:
     name: ai.gateway
+  datasource:
+    url: jdbc:postgresql://localhost:5432/${DB_NAME:ai.gateway}
+    username: ${DB_USERNAME:ai.gateway}
+    password: ${DB_PASSWORD:ai.gateway}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  ai:
+    ollama:
+      base-url: http://localhost:11434
+      chat:
+        options:
+          model: llama3.2
