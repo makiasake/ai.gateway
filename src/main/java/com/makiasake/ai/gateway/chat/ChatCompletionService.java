@@ -1,5 +1,9 @@
 package com.makiasake.ai.gateway.chat;
 
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.stereotype.Service;
 
 import com.makiasake.ai.gateway.chat.dto.ChatCompletionRequest;
@@ -9,9 +13,46 @@ import com.makiasake.ai.gateway.chat.dto.Usage;
 @Service
 class ChatCompletionService {
 
-    ChatCompletionResponse complete(ChatCompletionRequest request) {
-        String lastMessage = request.messages().getLast().content();
-        return ChatCompletionResponse.of(request.model(), "echo: " + lastMessage, "stop", new Usage(0,0,0));
+    private final ChatClient chatClient;
+    private final ChatMessageMapper mapper;
+
+    ChatCompletionService(ChatClient chatClient, ChatMessageMapper mapper) {
+        this.chatClient = chatClient;
+        this.mapper = mapper;
     }
 
+    ChatCompletionResponse complete(ChatCompletionRequest request) {
+        ChatResponse response = chatClient.prompt().messages(mapper.toMessages(request.messages()))
+                .options(toOptions(request))
+                .call()
+                .chatResponse();
+
+        Generation result = response.getResult();
+        String text = result.getOutput().getText();
+        String finishReason = normalize(result.getMetadata().getFinishReason());
+
+        var usage = response.getMetadata().getUsage();
+        int prompt = orZero(usage.getPromptTokens());
+        int completion = orZero(usage.getCompletionTokens());
+
+        return ChatCompletionResponse.of(request.model(), text, finishReason,
+                new Usage(prompt, completion, prompt + completion));
+    }
+
+    private ChatOptions.Builder<?> toOptions(ChatCompletionRequest request) {
+        var options = ChatOptions.builder().model(request.model());
+        if (request.temperature() != null)
+            options.temperature(request.temperature());
+        if (request.maxTokens() != null)
+            options.maxTokens(request.maxTokens());
+        return options;
+    }
+
+    private static String normalize(String finishReason) {
+        return finishReason == null ? "stop" : finishReason.toLowerCase();
+    }
+
+    private static int orZero(Integer value) {
+        return value == null ? 0 : value;
+    }
 }
