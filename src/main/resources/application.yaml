@@ -2,7 +2,7 @@ spring:
   application:
     name: ai.gateway
   datasource:
-    url: jdbc:postgresql://localhost:5432/${DB_NAME:ai.gateway}
+    url: jdbc:postgresql://localhost:${DB_PORT:5433}/${DB_NAME:ai.gateway}
     username: ${DB_USERNAME:ai.gateway}
     password: ${DB_PASSWORD:ai.gateway}
   jpa:

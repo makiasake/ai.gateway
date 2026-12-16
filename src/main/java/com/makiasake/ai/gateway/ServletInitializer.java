@@ -1,4 +1,4 @@
-package com.makiasake.ai.gateway.ai.gateway;
+package com.makiasake.ai.gateway;
 
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.servlet.support.SpringBootServletInitializer;
