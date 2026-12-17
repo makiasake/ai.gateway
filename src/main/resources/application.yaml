@@ -23,3 +23,16 @@ spring:
       chat:
         options:
           model: llama3.2
+
+gateway:
+  security:
+    api-keys:
+      - key: ${API_KEY_ANALYST:dev-analyst-key}
+        principal-id: analyst-1
+        roles: [ROLE_ANALYST]
+      - key: ${API_KEY_ENGINEER:dev-engineer-key}
+        principal-id: engineer-1
+        roles: [ROLE_ENGINEER]
+      - key: ${API_KEY_ADMIN:dev-admin-key}
+        principal-id: admin-1
+        roles: [ROLE_ADMIN]
