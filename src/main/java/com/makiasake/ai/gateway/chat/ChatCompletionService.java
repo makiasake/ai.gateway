@@ -11,6 +11,7 @@ import com.makiasake.ai.gateway.chat.dto.ChatCompletionRequest;
 import com.makiasake.ai.gateway.chat.dto.ChatCompletionResponse;
 import com.makiasake.ai.gateway.chat.dto.Usage;
 import com.makiasake.ai.gateway.security.ModelAccessPolicy;
+import com.makiasake.ai.gateway.security.RateLimiter;
 
 @Service
 class ChatCompletionService {
@@ -18,15 +19,18 @@ class ChatCompletionService {
     private final ChatClient chatClient;
     private final ChatMessageMapper mapper;
     private final ModelAccessPolicy modelAccessPolicy;
+    private final RateLimiter rateLimiter;
 
-    ChatCompletionService(ChatClient chatClient, ChatMessageMapper mapper, ModelAccessPolicy modelAccessPolicy) {
+    ChatCompletionService(ChatClient chatClient, ChatMessageMapper mapper, ModelAccessPolicy modelAccessPolicy, RateLimiter rateLimiter) {
         this.chatClient = chatClient;
         this.mapper = mapper;
         this.modelAccessPolicy = modelAccessPolicy;
+        this.rateLimiter = rateLimiter;
     }
 
     ChatCompletionResponse complete(ChatCompletionRequest request, Authentication authentication) {
         modelAccessPolicy.checkAccess(request.model(), authentication);
+        rateLimiter.checkAndConsumeRequest(authentication.getName());
 
         ChatResponse response = chatClient.prompt().messages(mapper.toMessages(request.messages()))
             .options(toOptions(request))
@@ -41,8 +45,10 @@ class ChatCompletionService {
         int prompt = orZero(usage.getPromptTokens());
         int completion = orZero(usage.getCompletionTokens());
 
-        return ChatCompletionResponse.of(request.model(), text, finishReason,
-                new Usage(prompt, completion, prompt + completion));
+        var completionResponse = ChatCompletionResponse.of(request.model(), text, finishReason, new Usage(prompt, completion, prompt + completion));
+        rateLimiter.recordTokens(authentication.getName(), completionResponse.usage().totalTokens());
+
+        return completionResponse;
     }
 
     private ChatOptions.Builder<?> toOptions(ChatCompletionRequest request) {

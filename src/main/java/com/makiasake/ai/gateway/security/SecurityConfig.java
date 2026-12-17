@@ -1,5 +1,7 @@
 package com.makiasake.ai.gateway.security;
 
+import java.time.Clock;
+
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -15,7 +17,7 @@ import jakarta.servlet.DispatcherType;
 
 @Configuration
 @EnableWebSecurity
-@EnableConfigurationProperties({ApiKeyProperties.class, ModelCatalogProperties.class})
+@EnableConfigurationProperties({ ApiKeyProperties.class, ModelCatalogProperties.class, RateLimitProperties.class })
 class SecurityConfig {
 
     @Bean
@@ -27,8 +29,13 @@ class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/actuator/health").permitAll()
                         .anyRequest().authenticated())
-                .addFilterBefore(new ApiKeyAuthenticationFilter(properties), UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(new ApiKeyAuthenticationFilter(properties),UsernamePasswordAuthenticationFilter.class);
         return http.build();
+    }
+
+    @Bean
+    Clock clock() {
+        return Clock.systemUTC();
     }
 
 }

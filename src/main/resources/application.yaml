@@ -25,6 +25,9 @@ spring:
           model: llama3.2
 
 gateway:
+  rate-limit:
+    requests-per-minute: 20
+    daily-token-limit: 100000
   security:
     api-keys:
       - key: ${API_KEY_ANALYST:dev-analyst-key}
