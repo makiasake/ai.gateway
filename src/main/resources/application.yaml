@@ -36,3 +36,13 @@ gateway:
       - key: ${API_KEY_ADMIN:dev-admin-key}
         principal-id: admin-1
         roles: [ROLE_ADMIN]
+  models:
+    "[llama3.2]":
+      provider: ollama
+      allowed-roles: [ROLE_ANALYST, ROLE_ENGINEER, ROLE_ADMIN]
+    "[gemini-2.5-flash-lite]":
+      provider: gemini
+      allowed-roles: [ROLE_ANALYST, ROLE_ENGINEER, ROLE_ADMIN]
+    "[gemini-2.5-flash]":
+      provider: gemini
+      allowed-roles: [ROLE_ENGINEER, ROLE_ADMIN]

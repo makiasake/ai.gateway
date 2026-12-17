@@ -4,26 +4,32 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 
 import com.makiasake.ai.gateway.chat.dto.ChatCompletionRequest;
 import com.makiasake.ai.gateway.chat.dto.ChatCompletionResponse;
 import com.makiasake.ai.gateway.chat.dto.Usage;
+import com.makiasake.ai.gateway.security.ModelAccessPolicy;
 
 @Service
 class ChatCompletionService {
 
     private final ChatClient chatClient;
     private final ChatMessageMapper mapper;
+    private final ModelAccessPolicy modelAccessPolicy;
 
-    ChatCompletionService(ChatClient chatClient, ChatMessageMapper mapper) {
+    ChatCompletionService(ChatClient chatClient, ChatMessageMapper mapper, ModelAccessPolicy modelAccessPolicy) {
         this.chatClient = chatClient;
         this.mapper = mapper;
+        this.modelAccessPolicy = modelAccessPolicy;
     }
 
-    ChatCompletionResponse complete(ChatCompletionRequest request) {
+    ChatCompletionResponse complete(ChatCompletionRequest request, Authentication authentication) {
+        modelAccessPolicy.checkAccess(request.model(), authentication);
+
         ChatResponse response = chatClient.prompt().messages(mapper.toMessages(request.messages()))
-                .options(toOptions(request))
+            .options(toOptions(request))
                 .call()
                 .chatResponse();
 

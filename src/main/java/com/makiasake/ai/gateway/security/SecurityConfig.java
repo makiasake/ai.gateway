@@ -15,7 +15,7 @@ import jakarta.servlet.DispatcherType;
 
 @Configuration
 @EnableWebSecurity
-@EnableConfigurationProperties(ApiKeyProperties.class)
+@EnableConfigurationProperties({ApiKeyProperties.class, ModelCatalogProperties.class})
 class SecurityConfig {
 
     @Bean
