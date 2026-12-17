@@ -28,11 +28,14 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.makiasake.ai.gateway.error.GlobalExceptionHandler;
+
 @WebMvcTest(ChatCompletionController.class)
 @Import({
         ChatCompletionService.class,
         ChatMessageMapper.class,
-        ChatSecurityIntegrationTest.TestConfig.class
+        ChatSecurityIntegrationTest.TestConfig.class,
+        GlobalExceptionHandler.class
 })
 @TestPropertySource(properties = {
         "gateway.rate-limit.requests-per-minute=2",

@@ -4,7 +4,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
+
+import com.makiasake.ai.gateway.error.GovernanceViolationException;
 
 @Component
 public class ModelAccessPolicy {
@@ -18,12 +19,13 @@ public class ModelAccessPolicy {
     public void checkAccess(String model, Authentication authentication) {
         var definition = catalog.models().get(model);
         if (definition == null)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown model: " + model);
+            throw new GovernanceViolationException(HttpStatus.BAD_REQUEST, "UNKNOWN_MODEL", "Unknown model: " + model);
 
         boolean allowed = authentication != null && authentication.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority).anyMatch(definition.allowedRoles()::contains);
         if (!allowed)
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Model not allowed for caller role: " + model);
+            throw new GovernanceViolationException(HttpStatus.FORBIDDEN, "MODEL_NOT_ALLOWED",
+                    "Model not allowed for caller role: " + model);
     }
 
 }

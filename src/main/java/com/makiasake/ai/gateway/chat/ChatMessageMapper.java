@@ -8,9 +8,9 @@ import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.makiasake.ai.gateway.chat.dto.ChatMessage;
+import com.makiasake.ai.gateway.error.GovernanceViolationException;
 
 @Component
 class ChatMessageMapper {
@@ -24,7 +24,8 @@ class ChatMessageMapper {
             case "system" -> new SystemMessage(m.content());
             case "user" -> new UserMessage(m.content());
             case "assistant" -> new AssistantMessage(m.content());
-            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported role: " + m.role());
+            default -> throw new GovernanceViolationException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_ROLE",
+                    "Unsupported role: " + m.role());
         };
     }
 

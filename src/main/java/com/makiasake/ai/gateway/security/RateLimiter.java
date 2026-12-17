@@ -11,7 +11,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
+
+import com.makiasake.ai.gateway.error.GovernanceViolationException;
 
 @Component
 public class RateLimiter {
@@ -35,14 +36,16 @@ public class RateLimiter {
         synchronized (usage) {
             usage.resetDayIfNeeded(today);
             if (usage.tokensUsedToday >= properties.dailyTokenLimit())
-                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Daily token quota exceeded");
+                throw new GovernanceViolationException(HttpStatus.TOO_MANY_REQUESTS, "DAILY_TOKEN_QUOTA_EXCEEDED",
+                        "Daily token quota exceeded");
 
             Instant cutoff = now.minus(WINDOW);
             while (!usage.requestTimestamps.isEmpty() && usage.requestTimestamps.peekFirst().isBefore(cutoff))
                 usage.requestTimestamps.pollFirst();
 
             if (usage.requestTimestamps.size() >= properties.requestsPerMinute())
-                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Rate limit exceeded");
+                throw new GovernanceViolationException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMIT_EXCEEDED",
+                        "Rate limit exceeded");
 
             usage.requestTimestamps.addLast(now);
         }
