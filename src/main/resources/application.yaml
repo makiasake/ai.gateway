@@ -9,6 +9,15 @@ spring:
     hibernate:
       ddl-auto: validate
   ai:
+    model:
+      chat: ollama
+      embedding: none
+      image: none
+      moderation: none
+      decision: none
+      audio:
+        speech: none
+        transcription: none
     ollama:
       base-url: http://localhost:11434
       chat:

@@ -1,0 +1,10 @@
+spring:
+  ai:
+    model:
+      chat: openai
+    openai:
+      base-url: https://generativelanguage.googleapis.com/v1beta/openai
+      api-key: ${ONLINE_LLM_API_KEY}
+      chat:
+        options:
+          model: gemini-2.5-flash
