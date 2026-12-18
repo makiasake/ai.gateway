@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import com.makiasake.ai.gateway.chat.dto.ChatCompletionRequest;
 import com.makiasake.ai.gateway.chat.dto.ChatCompletionResponse;
 import com.makiasake.ai.gateway.chat.dto.Usage;
+import com.makiasake.ai.gateway.guardrail.output.OutputGuardrailAdvisor;
 import com.makiasake.ai.gateway.security.ModelAccessPolicy;
 import com.makiasake.ai.gateway.security.RateLimiter;
 
@@ -21,7 +22,8 @@ class ChatCompletionService {
     private final ModelAccessPolicy modelAccessPolicy;
     private final RateLimiter rateLimiter;
 
-    ChatCompletionService(ChatClient chatClient, ChatMessageMapper mapper, ModelAccessPolicy modelAccessPolicy, RateLimiter rateLimiter) {
+    ChatCompletionService(ChatClient chatClient, ChatMessageMapper mapper, ModelAccessPolicy modelAccessPolicy,
+            RateLimiter rateLimiter) {
         this.chatClient = chatClient;
         this.mapper = mapper;
         this.modelAccessPolicy = modelAccessPolicy;
@@ -32,10 +34,16 @@ class ChatCompletionService {
         modelAccessPolicy.checkAccess(request.model(), authentication);
         rateLimiter.checkAndConsumeRequest(authentication.getName());
 
-        ChatResponse response = chatClient.prompt().messages(mapper.toMessages(request.messages()))
-            .options(toOptions(request))
-                .call()
-                .chatResponse();
+        var promptSpec = chatClient.prompt()
+                .messages(mapper.toMessages(request.messages()))
+                .options(toOptions(request));
+
+        if (request.responseFormat() != null && request.responseFormat().type() != null)
+            promptSpec.advisors(a -> a.param(
+                    OutputGuardrailAdvisor.RESPONSE_FORMAT_TYPE_KEY,
+                    request.responseFormat().type()));
+
+        ChatResponse response = promptSpec.call().chatResponse();
 
         Generation result = response.getResult();
         String text = result.getOutput().getText();
@@ -45,7 +53,8 @@ class ChatCompletionService {
         int prompt = orZero(usage.getPromptTokens());
         int completion = orZero(usage.getCompletionTokens());
 
-        var completionResponse = ChatCompletionResponse.of(request.model(), text, finishReason, new Usage(prompt, completion, prompt + completion));
+        var completionResponse = ChatCompletionResponse.of(request.model(), text, finishReason,
+                new Usage(prompt, completion, prompt + completion));
         rateLimiter.recordTokens(authentication.getName(), completionResponse.usage().totalTokens());
 
         return completionResponse;
