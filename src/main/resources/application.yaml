@@ -49,3 +49,9 @@ gateway:
     "[gemini-2.5-flash]":
       provider: gemini
       allowed-roles: [ROLE_ENGINEER, ROLE_ADMIN]
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
