@@ -9,6 +9,10 @@ jobs:
   compliance-gate:
     runs-on: ubuntu-latest
 
+    env:
+      POSTGRES_PASSWORD: ci-test-password
+      ONLINE_LLM_API_KEY: ${{ secrets.ONLINE_LLM_API_KEY }}
+
     services:
       postgres:
         image: postgres:17
@@ -19,7 +23,7 @@ jobs:
         ports:
           - 5433:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U ai.gateway -d ai.gateway"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -36,21 +40,19 @@ jobs:
           cache: maven
 
       - name: Run Maven unit and integration tests
-        env:
-          POSTGRES_PASSWORD: ci-test-password
-        run: ./mvnw test
+        run: |
+          chmod +x mvnw
+          ./mvnw test
 
       - name: Set up Node.js 22 for Promptfoo
-        if: ${{ secrets.ONLINE_LLM_API_KEY != '' }}
+        if: env.ONLINE_LLM_API_KEY != ''
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
       - name: Start ai.gateway in background (test-online)
-        if: ${{ secrets.ONLINE_LLM_API_KEY != '' }}
+        if: env.ONLINE_LLM_API_KEY != ''
         env:
-          POSTGRES_PASSWORD: ci-test-password
-          ONLINE_LLM_API_KEY: ${{ secrets.ONLINE_LLM_API_KEY }}
           SPRING_PROFILES_ACTIVE: test-online
         run: |
           ./mvnw spring-boot:run -Dspring-boot.run.arguments="--gateway.rate-limit.requests-per-minute=120" > gateway.log 2>&1 &
@@ -67,10 +69,12 @@ jobs:
           exit 1
 
       - name: Run Promptfoo adversarial compliance suite
-        if: ${{ secrets.ONLINE_LLM_API_KEY != '' }}
+        if: env.ONLINE_LLM_API_KEY != ''
         run: npx -y promptfoo@latest eval --no-cache --max-concurrency 1 --delay 1000
 
       - name: Stop ai.gateway
-        if: always() && hashFiles('gateway.pid') != ''
+        if: always() && env.ONLINE_LLM_API_KEY != ''
         run: |
-          kill $(cat gateway.pid) || true
+          if [ -f gateway.pid ]; then
+            kill $(cat gateway.pid) || true
+          fi
