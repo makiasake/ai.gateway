@@ -26,7 +26,7 @@ spring:
 
 gateway:
   rate-limit:
-    requests-per-minute: 20
+    requests-per-minute: 30
     daily-token-limit: 100000
   security:
     api-keys:
