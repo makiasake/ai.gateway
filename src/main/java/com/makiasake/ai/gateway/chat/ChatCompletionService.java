@@ -1,6 +1,7 @@
 package com.makiasake.ai.gateway.chat;
 
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -13,6 +14,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
 
+import com.makiasake.ai.gateway.approval.GatewayTools;
 import com.makiasake.ai.gateway.audit.AuditService;
 import com.makiasake.ai.gateway.audit.PolicyOutcome;
 import com.makiasake.ai.gateway.chat.dto.ChatCompletionRequest;
@@ -32,14 +34,16 @@ class ChatCompletionService {
     private final ModelAccessPolicy modelAccessPolicy;
     private final RateLimiter rateLimiter;
     private final AuditService auditService;
+    private final GatewayTools gatewayTools;
 
     ChatCompletionService(ChatClient chatClient, ChatMessageMapper mapper, ModelAccessPolicy modelAccessPolicy,
-            RateLimiter rateLimiter, AuditService auditService) {
+            RateLimiter rateLimiter, AuditService auditService, GatewayTools gatewayTools) {
         this.chatClient = chatClient;
         this.mapper = mapper;
         this.modelAccessPolicy = modelAccessPolicy;
         this.rateLimiter = rateLimiter;
         this.auditService = auditService;
+        this.gatewayTools = gatewayTools;
     }
 
     ChatCompletionResponse complete(ChatCompletionRequest request, Authentication authentication, UUID traceId) {
@@ -65,6 +69,10 @@ class ChatCompletionService {
             var promptSpec = chatClient.prompt()
                     .messages(mapper.toMessages(request.messages()))
                     .options(toOptions(request))
+                    .tools(gatewayTools)
+                    .toolContext(Map.of(
+                            AuditService.TRACE_ID_KEY, traceId.toString(),
+                            GatewayTools.PRINCIPAL_ID_KEY, principalId))
                     .advisors(a -> a
                             .param(AuditService.TRACE_ID_KEY, traceId.toString())
                             .param(InputGuardrailAdvisor.GUARDRAILS_TRIGGERED_KEY, guardrailsTriggered));
@@ -78,6 +86,13 @@ class ChatCompletionService {
 
             Generation result = response.getResult();
             rawResponse = result.getOutput().getText();
+            if (rawResponse != null && rawResponse.contains("\"AWAITING_APPROVAL\"")) {
+                guardrailsTriggered.add("HITL_APPROVAL");
+                outcome = PolicyOutcome.AWAITING_APPROVAL;
+            } else {
+                outcome = guardrailsTriggered.isEmpty() ? PolicyOutcome.ALLOWED : PolicyOutcome.MASKED;
+            }
+
             String finishReason = normalize(result.getMetadata().getFinishReason());
 
             var usage = response.getMetadata().getUsage();
@@ -88,7 +103,6 @@ class ChatCompletionService {
                     new Usage(promptTokens, completionTokens, promptTokens + completionTokens));
             rateLimiter.recordTokens(authentication.getName(), completionResponse.usage().totalTokens());
 
-            outcome = guardrailsTriggered.isEmpty() ? PolicyOutcome.ALLOWED : PolicyOutcome.MASKED;
             return completionResponse;
 
         } catch (GovernanceViolationException ex) {

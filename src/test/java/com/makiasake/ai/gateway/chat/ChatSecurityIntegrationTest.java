@@ -29,6 +29,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.makiasake.ai.gateway.approval.GatewayTools;
 import com.makiasake.ai.gateway.audit.AuditService;
 import com.makiasake.ai.gateway.error.GlobalExceptionHandler;
 
@@ -55,6 +56,9 @@ public class ChatSecurityIntegrationTest {
 
     @MockitoBean
     private AuditService auditService;
+
+    @MockitoBean
+    private GatewayTools gatewayTools;
 
     @TestConfiguration
     @ComponentScan("com.makiasake.ai.gateway.security")
