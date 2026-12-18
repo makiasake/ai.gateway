@@ -51,7 +51,7 @@ flowchart LR
    ```
 2. Configure `.env`:
    ```env
-   POSTGRES_PASSWORD=your-local-password
+   DB_PASSWORD=your-local-password
    ONLINE_LLM_API_KEY=your-gemini-api-key
    ```
 3. Start the gateway:

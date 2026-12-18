@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
-      POSTGRES_PASSWORD: ci-test-password
+      DB_PASSWORD: ci-test-password
       ONLINE_LLM_API_KEY: ${{ secrets.ONLINE_LLM_API_KEY }}
 
     services:
