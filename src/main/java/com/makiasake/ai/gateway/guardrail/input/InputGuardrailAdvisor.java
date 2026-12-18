@@ -60,7 +60,14 @@ public class InputGuardrailAdvisor implements CallAdvisor {
 
         Prompt sanitizedPrompt = new Prompt(sanitizedMessages, originalPrompt.getOptions());
         var updatedContext = new HashMap<>(request.context());
-        updatedContext.put(GUARDRAILS_TRIGGERED_KEY, Set.copyOf(triggered));
+
+        if (updatedContext.get(GUARDRAILS_TRIGGERED_KEY) instanceof Set<?> existing) {
+            @SuppressWarnings("unchecked")
+            Set<String> shared = (Set<String>) existing;
+            shared.addAll(triggered);
+        } else {
+            updatedContext.put(GUARDRAILS_TRIGGERED_KEY, Set.copyOf(triggered));
+        }
 
         ChatClientRequest mutatedRequest = request.mutate()
                 .prompt(sanitizedPrompt)

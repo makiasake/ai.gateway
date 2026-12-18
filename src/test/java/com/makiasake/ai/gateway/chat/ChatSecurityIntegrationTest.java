@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -28,6 +29,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.makiasake.ai.gateway.audit.AuditService;
 import com.makiasake.ai.gateway.error.GlobalExceptionHandler;
 
 @WebMvcTest(ChatCompletionController.class)
@@ -50,6 +52,9 @@ public class ChatSecurityIntegrationTest {
 
     @MockitoBean
     private ChatModel chatModel;
+
+    @MockitoBean
+    private AuditService auditService;
 
     @TestConfiguration
     @ComponentScan("com.makiasake.ai.gateway.security")
@@ -87,6 +92,7 @@ public class ChatSecurityIntegrationTest {
                 .header("X-API-Key", "dev-analyst-key")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(requestBody("gemini-2.5-flash")))
+                .andExpect(header().exists(ChatCompletionController.TRACE_ID_HEADER))
                 .andExpect(status().isForbidden());
 
         verifyNoInteractions(chatModel);
@@ -111,6 +117,7 @@ public class ChatSecurityIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(requestBody("gemini-2.5-flash")))
                 .andExpect(status().isOk())
+                .andExpect(header().exists(ChatCompletionController.TRACE_ID_HEADER))
                 .andExpect(jsonPath("$.choices[0].message.content").value("hello from test"));
     }
 

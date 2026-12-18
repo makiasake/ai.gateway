@@ -1,15 +1,25 @@
 package com.makiasake.ai.gateway.chat;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
 
+import com.makiasake.ai.gateway.audit.AuditService;
+import com.makiasake.ai.gateway.audit.PolicyOutcome;
 import com.makiasake.ai.gateway.chat.dto.ChatCompletionRequest;
 import com.makiasake.ai.gateway.chat.dto.ChatCompletionResponse;
 import com.makiasake.ai.gateway.chat.dto.Usage;
+import com.makiasake.ai.gateway.error.GovernanceViolationException;
+import com.makiasake.ai.gateway.guardrail.input.InputGuardrailAdvisor;
 import com.makiasake.ai.gateway.guardrail.output.OutputGuardrailAdvisor;
 import com.makiasake.ai.gateway.security.ModelAccessPolicy;
 import com.makiasake.ai.gateway.security.RateLimiter;
@@ -21,43 +31,87 @@ class ChatCompletionService {
     private final ChatMessageMapper mapper;
     private final ModelAccessPolicy modelAccessPolicy;
     private final RateLimiter rateLimiter;
+    private final AuditService auditService;
 
     ChatCompletionService(ChatClient chatClient, ChatMessageMapper mapper, ModelAccessPolicy modelAccessPolicy,
-            RateLimiter rateLimiter) {
+            RateLimiter rateLimiter, AuditService auditService) {
         this.chatClient = chatClient;
         this.mapper = mapper;
         this.modelAccessPolicy = modelAccessPolicy;
         this.rateLimiter = rateLimiter;
+        this.auditService = auditService;
     }
 
-    ChatCompletionResponse complete(ChatCompletionRequest request, Authentication authentication) {
-        modelAccessPolicy.checkAccess(request.model(), authentication);
-        rateLimiter.checkAndConsumeRequest(authentication.getName());
+    ChatCompletionResponse complete(ChatCompletionRequest request, Authentication authentication, UUID traceId) {
 
-        var promptSpec = chatClient.prompt()
-                .messages(mapper.toMessages(request.messages()))
-                .options(toOptions(request));
+        long startNanos = System.nanoTime();
+        String principalId = authentication.getName();
+        String role = extractRole(authentication);
+        String provider = modelAccessPolicy.resolveProvider(request.model());
+        String rawPrompt = serializePrompt(request);
 
-        if (request.responseFormat() != null && request.responseFormat().type() != null)
-            promptSpec.advisors(a -> a.param(
-                    OutputGuardrailAdvisor.RESPONSE_FORMAT_TYPE_KEY,
-                    request.responseFormat().type()));
+        Set<String> guardrailsTriggered = new LinkedHashSet<>();
+        String rawResponse = null;
+        String blockCode = null;
+        int promptTokens = 0;
+        int completionTokens = 0;
+        PolicyOutcome outcome = PolicyOutcome.BLOCKED;
 
-        ChatResponse response = promptSpec.call().chatResponse();
+        try {
 
-        Generation result = response.getResult();
-        String text = result.getOutput().getText();
-        String finishReason = normalize(result.getMetadata().getFinishReason());
+            modelAccessPolicy.checkAccess(request.model(), authentication);
+            rateLimiter.checkAndConsumeRequest(authentication.getName());
 
-        var usage = response.getMetadata().getUsage();
-        int prompt = orZero(usage.getPromptTokens());
-        int completion = orZero(usage.getCompletionTokens());
+            var promptSpec = chatClient.prompt()
+                    .messages(mapper.toMessages(request.messages()))
+                    .options(toOptions(request))
+                    .advisors(a -> a
+                            .param(AuditService.TRACE_ID_KEY, traceId.toString())
+                            .param(InputGuardrailAdvisor.GUARDRAILS_TRIGGERED_KEY, guardrailsTriggered));
 
-        var completionResponse = ChatCompletionResponse.of(request.model(), text, finishReason,
-                new Usage(prompt, completion, prompt + completion));
-        rateLimiter.recordTokens(authentication.getName(), completionResponse.usage().totalTokens());
+            if (request.responseFormat() != null && request.responseFormat().type() != null)
+                promptSpec.advisors(a -> a.param(
+                        OutputGuardrailAdvisor.RESPONSE_FORMAT_TYPE_KEY,
+                        request.responseFormat().type()));
 
-        return completionResponse;
+            ChatResponse response = promptSpec.call().chatResponse();
+
+            Generation result = response.getResult();
+            rawResponse = result.getOutput().getText();
+            String finishReason = normalize(result.getMetadata().getFinishReason());
+
+            var usage = response.getMetadata().getUsage();
+            promptTokens = orZero(usage.getPromptTokens());
+            completionTokens = orZero(usage.getCompletionTokens());
+
+            var completionResponse = ChatCompletionResponse.of(request.model(), rawResponse, finishReason,
+                    new Usage(promptTokens, completionTokens, promptTokens + completionTokens));
+            rateLimiter.recordTokens(authentication.getName(), completionResponse.usage().totalTokens());
+
+            outcome = guardrailsTriggered.isEmpty() ? PolicyOutcome.ALLOWED : PolicyOutcome.MASKED;
+            return completionResponse;
+
+        } catch (GovernanceViolationException ex) {
+            blockCode = ex.getCode();
+            guardrailsTriggered.add(ex.getCode());
+            throw ex;
+        } finally {
+            long latencyMs = (System.nanoTime() - startNanos) / 1_000_000L;
+            auditService.record(
+                    traceId,
+                    principalId,
+                    role,
+                    request.model(),
+                    provider,
+                    rawPrompt,
+                    rawResponse,
+                    guardrailsTriggered,
+                    blockCode,
+                    promptTokens,
+                    completionTokens,
+                    latencyMs,
+                    outcome);
+        }
     }
 
     private ChatOptions.Builder<?> toOptions(ChatCompletionRequest request) {
@@ -67,6 +121,19 @@ class ChatCompletionService {
         if (request.maxTokens() != null)
             options.maxTokens(request.maxTokens());
         return options;
+    }
+
+    private static String extractRole(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .findFirst()
+                .orElse("UNKNOWN");
+    }
+
+    private static String serializePrompt(ChatCompletionRequest request) {
+        return request.messages().stream()
+                .map(m -> m.role() + ":" + m.content())
+                .collect(Collectors.joining("\n"));
     }
 
     private static String normalize(String finishReason) {

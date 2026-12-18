@@ -28,4 +28,9 @@ public class ModelAccessPolicy {
                     "Model not allowed for caller role: " + model);
     }
 
+    public String resolveProvider(String model) {
+        var definition = catalog.models().get(model);
+        return definition != null && definition.provider() != null ? definition.provider() : "unknown";
+    }
+
 }
