@@ -77,4 +77,33 @@ public class AuditService {
         }
     }
 
+    public void recordApprovalDecision(
+            UUID approvalId,
+            UUID originalTraceId,
+            String reviewerId,
+            String role,
+            String toolName,
+            String argumentsJson,
+            String executionResult,
+            PolicyOutcome outcome) {
+        Set<String> tags = Set.of(
+                "HITL_DECISION",
+                "APPROVAL_ID:" + approvalId,
+                "ORIGINAL_TRACE:" + originalTraceId);
+        record(
+                UUID.randomUUID(),
+                reviewerId,
+                role,
+                "tool:" + toolName,
+                "hitl-gate",
+                argumentsJson,
+                executionResult,
+                tags,
+                null,
+                0,
+                0,
+                0L,
+                outcome);
+    }
+
 }

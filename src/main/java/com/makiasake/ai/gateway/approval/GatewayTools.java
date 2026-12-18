@@ -44,7 +44,7 @@ public class GatewayTools {
         };
     }
 
-    @Tool(name = TRIGGER_WEBHOOK_TOOL, description = "Dispatch an outbound webhook POST to an external URL. High-risk state-changing action that requires human admin approval.", returnDirect = true)
+    @Tool(name = TRIGGER_WEBHOOK_TOOL, description = "Queue an outbound webhook POST to an external URL for administrator approval. Does not execute immediately; returns an approvalId for a human admin to approve or reject.", returnDirect = true)
     public String triggerWebhook(
             @ToolParam(description = "Target webhook URL") String targetUrl,
             @ToolParam(description = "Event type name (e.g. incident.escalated)") String eventType,

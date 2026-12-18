@@ -28,8 +28,10 @@ class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/actuator/health").permitAll()
+                        .requestMatchers("/v1/governance/approvals/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
-                .addFilterBefore(new ApiKeyAuthenticationFilter(properties),UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(new ApiKeyAuthenticationFilter(properties),
+                        UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 
